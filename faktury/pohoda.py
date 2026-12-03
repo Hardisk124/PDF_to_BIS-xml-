@@ -29,6 +29,8 @@ CLENENIE_S_DPH = ("UD", "A1")
 CLENENIE_BEZ_DPH = ("UDzahrSl", "KN")
 # Predkontacia je pre vsetky faktury rovnaka.
 PREDKONTACIA = "602001_Prepr"
+# Polozka bez jednotky na fakture (napr. preprava len so sumou) je jedno nakladne auto.
+JEDNOTKA_INAK = "LKW"
 
 MAX_TEXT_POLOZKY = 90  # typ:string90
 
@@ -220,8 +222,7 @@ def do_pohody(faktura: Faktura, cfg: Config) -> Vysledok:
         inv(p, "text", text)
         mnozstvo = cislo(riadok.mnozstvo)
         inv(p, "quantity", d4(mnozstvo if mnozstvo is not None else Decimal(1)))
-        if riadok.jednotka:
-            inv(p, "unit", riadok.jednotka[:10])
+        inv(p, "unit", (riadok.jednotka or JEDNOTKA_INAK)[:10])
         # Koeficient sa nezapisuje. Plati len pre skladove polozky a pri textovych
         # by POHODA pri importe hlasila upozornenie 602.
         inv(p, "payVAT", "false")
