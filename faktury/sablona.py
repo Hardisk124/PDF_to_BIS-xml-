@@ -39,6 +39,9 @@ X_CENA = (315.0, 360.0)   # jednotkova cena
 X_MNOZSTVO = (360.0, 415.0)
 X_DPH = (415.0, 470.0)
 X_SUMA = (470.0, 600.0)
+# Cisla su v stlpcoch zarovnane doprava. Pri tisicoch oddelenych medzerou ("1 970.00") moze
+# prva cast cisla presahovat dolava cez hranicu stlpca, patri vsak do stlpca napravo.
+HRANICE_STLPCOV = (X_POPIS_DO, X_MNOZSTVO[0], X_DPH[0], X_SUMA[0])
 
 X_REKAP_SADZBA = (325.0, 395.0)
 X_REKAP_ZAKLAD = (395.0, 470.0)
@@ -329,32 +332,47 @@ def _polozky(riadky: list[RiadokStrany], prva_strana: bool) -> tuple[list[Riadok
     uvod: list[str] = []
 
     for riadok in riadky[od:do]:
-        cena = [s for s in riadok.slova if X_CENA[0] <= s.x0 < X_CENA[1] and _je_cislo(s.text)]
+        for slovo in riadok.slova:
+            hranica = next((h for h in HRANICE_STLPCOV if slovo.x0 < h < slovo.x1), None)
+            if hranica is not None and _je_cislo(slovo.text):
+                slovo.x0 = hranica
         suma = [s for s in riadok.slova if X_SUMA[0] <= s.x0 < X_SUMA[1]]
         dph = riadok.text(*X_DPH)
         mnozstvo = riadok.text(*X_MNOZSTVO)
+        cena_text = riadok.text(*X_CENA)
 
-        je_polozka = bool(cena) and "%" in dph and bool(mnozstvo) and any(_je_cislo(s.text) for s in suma)
+        # Polozka je kazdy riadok so sadzbou DPH a sumou. Mnozstvo a jednotkova cena byt nemusia,
+        # preprava ma casto len sumu (faktura 0959).
+        je_polozka = bool(re.search(r"\d\s*%", dph)) and any(_je_cislo(s.text) for s in suma)
 
         if je_polozka:
+            poradie = len(polozky) + 1
             suma_text = " ".join(s.text for s in sorted(suma, key=lambda s: s.x0))
             if mena is None:
                 m = re.search(r"([A-Z]{3})\s*$", suma_text)
                 mena = m.group(1) if m else None
+            suma_riadku = _overene(_suma(suma_text), "suma riadku", poradie)
 
-            pocet, jednotka = _mnozstvo_a_jednotka(mnozstvo)
-            if pocet is None:
-                raise ChybaSablony(
-                    f"Mnozstvo '{mnozstvo}' v riadku {len(polozky) + 1} sa neda precitat."
-                )
+            if mnozstvo:
+                pocet, jednotka = _mnozstvo_a_jednotka(mnozstvo)
+                if pocet is None:
+                    raise ChybaSablony(f"Mnozstvo '{mnozstvo}' v riadku {poradie} sa neda precitat.")
+            else:
+                pocet, jednotka = "1", None  # bez mnozstva je to jeden kus za celu sumu
+            # Prazdna jednotkova cena je v poriadku len pri riadku bez mnozstva, potom je to cela suma.
+            if not mnozstvo and not cena_text:
+                cena = suma_riadku
+            else:
+                cena = _overene(_suma(cena_text), "jednotkova cena", poradie)
+
             polozky.append(
                 Riadok(
-                    poradie=len(polozky) + 1,
+                    poradie=poradie,
                     nazov=None, popis=None,
                     mnozstvo=pocet,
                     jednotka=jednotka,
-                    jednotkova_cena=_overene(_suma(riadok.text(*X_CENA)), "jednotkova cena", len(polozky) + 1),
-                    suma_bez_dph=_overene(_suma(suma_text), "suma riadku", len(polozky) + 1),
+                    jednotkova_cena=cena,
+                    suma_bez_dph=suma_riadku,
                     sadzba_dph=re.sub(r"[^\d.,]", "", dph) or "0",
                     kategoria_dph=None,
                 )

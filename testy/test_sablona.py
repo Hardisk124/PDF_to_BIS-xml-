@@ -84,6 +84,27 @@ OCAKAVANE = {
                       "Vásárhelyi út. 74", "OROSHÁZA", "5900", "HU"),
         "prvy_riadok": ("23.280", "t", "39.50", "919.56", "0"),
     },
+    # Preprava bez mnozstva a jednotkovej ceny (len suma 1 970.00) a palivovy priplatok
+    # 1 970.00 x 0.080% = 157.60. Tisice su oddelene medzerou, "1" presahuje do stlpca popisu.
+    "0959.pdf": {
+        "cislo_faktury": "V26/0959",
+        "datum_vystavenia": "26.11.2026",
+        "datum_splatnosti": "26.12.2026",
+        "datum_dodania": "26.11.2026",
+        "iban": "SK0575000000004005114339",
+        "bic": "CEKOSKBX",
+        "sposob_uhrady": "PP",
+        "suma_bez_dph": "2127.60",
+        "suma_dph": "489.35",
+        "na_uhradu": "2616.95",
+        "pocet_riadkov": 2,
+        "dodavatel": ("GRIMMEL, s.r.o.", "36787965", "SK2022389633", "Obuvnícka 3", "Prievidza", "97101", "SK"),
+        "odberatel": ("ZEOCEM s.r.o.", "36457728", "SK2020000785", "Prešovská 282/1", "Bystré", "09434", "SK"),
+        "prvy_riadok": ("1", None, "1970.00", "1970.00", "23"),
+        "druhy_riadok": ("0.080", "%", "1970.00", "157.60", "23"),
+        "nazvy": ("Bystré /SK/ - Kruft /DE/ voz. RZ878FR dňa 24.11.2026 , obj. č. VO 2022603444",
+                  "palivovy priplatok"),
+    },
 }
 POLIA_STRANY = ("nazov", "ico", "ic_dph", "ulica", "mesto", "psc", "krajina")
 POLIA_RIADKU = ("mnozstvo", "jednotka", "jednotkova_cena", "suma_bez_dph", "sadzba_dph")
@@ -112,10 +133,16 @@ def skontroluj_golden(cesta: Path, fa) -> list[str]:
             if getattr(strana, pole) != hodnota:
                 chyby.append(f"{kto}.{pole}: precitane {getattr(strana, pole)!r}, ocakavane {hodnota!r}")
 
-    if fa.riadky:
-        for pole, hodnota in zip(POLIA_RIADKU, ocakavane["prvy_riadok"]):
-            if getattr(fa.riadky[0], pole) != hodnota:
-                chyby.append(f"riadok 1 {pole}: precitane {getattr(fa.riadky[0], pole)!r}, ocakavane {hodnota!r}")
+    for index, kluc in enumerate(("prvy_riadok", "druhy_riadok")):
+        if kluc not in ocakavane or len(fa.riadky) <= index:
+            continue
+        for pole, hodnota in zip(POLIA_RIADKU, ocakavane[kluc]):
+            if getattr(fa.riadky[index], pole) != hodnota:
+                chyby.append(f"riadok {index + 1} {pole}: precitane {getattr(fa.riadky[index], pole)!r}, "
+                             f"ocakavane {hodnota!r}")
+    for index, nazov in enumerate(ocakavane.get("nazvy", ())):
+        if index < len(fa.riadky) and fa.riadky[index].nazov != nazov:
+            chyby.append(f"riadok {index + 1} nazov: precitane {fa.riadky[index].nazov!r}, ocakavane {nazov!r}")
 
     return chyby
 
